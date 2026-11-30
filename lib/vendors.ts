@@ -55,6 +55,10 @@ export type PoWithTickets = {
   /** True only for POs whose vendor detail card renders EWP sub-bucket
    *  boxes instead of a flat chip row. Right now: 2001285 only. */
   is_ewp_broken_down: boolean;
+  /** Date this PO's ticket list was last cross-checked against the
+   *  vendor's authoritative ticket log (null when never reconciled).
+   *  Set by the wipe-and-reload script that loads a golden base log. */
+  reconciled_at: string | null;
   tickets: TicketBrief[];
 };
 
@@ -82,6 +86,11 @@ export type VendorSummary = {
    *  on the baseline/revised model. */
   total_revised_budget: number | null;
   last_ticket_date: string | null;
+  /** MAX(reconciled_at) across the vendor's POs. Null when no PO on this
+   *  vendor has ever been reconciled; the vendor-card / detail-header UI
+   *  uses that to decide whether to render the "Reconciled with vendor
+   *  as of ..." line at all. */
+  vendor_reconciled_at: string | null;
   pos: PoWithTickets[];
 };
 
@@ -106,6 +115,7 @@ type RawPo = {
   revised_budget: string | number | null;
   vendor_system_incurred: string | number | null;
   percent_complete: string | number | null;
+  reconciled_at: string | null;
 };
 
 type RawTicket = {
@@ -136,7 +146,7 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
     supabase
       .from('service_pos')
       .select(
-        'id, po_number, vendor_display_name, vendor_legal_name, scope, project_cost_code, vendor_job_ref, committed_amount, ap_invoiced_amount, baseline_budget, revised_budget, vendor_system_incurred, percent_complete'
+        'id, po_number, vendor_display_name, vendor_legal_name, scope, project_cost_code, vendor_job_ref, committed_amount, ap_invoiced_amount, baseline_budget, revised_budget, vendor_system_incurred, percent_complete, reconciled_at'
       ),
     paginateQuery<RawTicket>((from, to) =>
       supabase
@@ -253,6 +263,7 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
       forecast,
       ewp_tracked: EWP_TRACKED_POS.has(p.po_number),
       is_ewp_broken_down: EWP_BROKEN_DOWN_POS.has(p.po_number),
+      reconciled_at: p.reconciled_at,
       tickets,
     };
 
@@ -274,6 +285,7 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
         total_baseline_budget: null,
         total_revised_budget: null,
         last_ticket_date: null,
+        vendor_reconciled_at: null,
         pos: [],
       };
       posByVendor.set(p.vendor_display_name, v);
@@ -303,6 +315,12 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
       if (!v.last_ticket_date || t.ticket_date > v.last_ticket_date) {
         v.last_ticket_date = t.ticket_date;
       }
+    }
+    if (
+      po.reconciled_at &&
+      (!v.vendor_reconciled_at || po.reconciled_at > v.vendor_reconciled_at)
+    ) {
+      v.vendor_reconciled_at = po.reconciled_at;
     }
     v.pos.push(po);
   }

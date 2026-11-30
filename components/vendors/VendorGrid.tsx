@@ -199,6 +199,15 @@ function VendorCard({ vendor }: { vendor: VendorSummary }) {
           <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
             Updated as of {formatUpdatedAs(vendor.last_ticket_date)}
           </p>
+          {vendor.vendor_reconciled_at && (
+            <p
+              className="text-[11px] text-[var(--text-muted)] truncate"
+              title="Date this vendor's ticket list was last cross-checked against the vendor's authoritative log"
+            >
+              Reconciled with vendor as of{' '}
+              {formatUpdatedAs(vendor.vendor_reconciled_at)}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)]/70 truncate">
             {vendor.vendor_legal_name}
           </p>

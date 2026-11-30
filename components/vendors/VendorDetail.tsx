@@ -13,6 +13,16 @@ import type { PoWithTickets, TicketBrief, VendorSummary } from '@/lib/vendors';
 import { EWP_LABEL } from '@/lib/ewp/ticket-ewp';
 import { isCostReportVendor } from '@/lib/vendorFlags';
 
+function formatReconciled(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
   const [addPoOpen, setAddPoOpen] = useState(false);
   // Cost-report vendors (Medallion today) have no field tickets — their
@@ -53,6 +63,15 @@ export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
                     {' · '}
                     <span className="tabular">{vendor.ticket_count} ticket{vendor.ticket_count === 1 ? '' : 's'}</span>
                   </>
+                )}
+                {vendor.vendor_reconciled_at && (
+                  <div
+                    className="mt-0.5 text-xs text-[var(--text-muted)]"
+                    title="Date this vendor's ticket list was last cross-checked against the vendor's authoritative log"
+                  >
+                    Reconciled with vendor as of{' '}
+                    {formatReconciled(vendor.vendor_reconciled_at)}
+                  </div>
                 )}
               </>
             }
