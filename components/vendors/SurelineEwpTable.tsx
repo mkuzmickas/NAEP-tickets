@@ -208,12 +208,43 @@ export function SurelineEwpTable({
 }
 
 function EwpGroup({ group }: { group: Group }) {
+  // Subtotals per annual section so project-controls users can read
+  // "2026 Closeout total" without scanning 15 rows. Excludes rows SureLine
+  // has flagged funded-by-other-job or merged -- those carry no budget or
+  // cost in this breakdown and would just zero-sum into the subtotal.
+  const subBudget = group.rows
+    .filter((r) => !r.funded_by_job && r.merged_into_ewp_no == null)
+    .reduce((s, r) => s + r.budget_cents, 0);
+  const subIncurred = group.rows
+    .filter((r) => !r.funded_by_job && r.merged_into_ewp_no == null)
+    .reduce((s, r) => s + r.incurred_cents, 0);
+  const subForecast = group.rows
+    .filter((r) => !r.funded_by_job && r.merged_into_ewp_no == null)
+    .reduce((s, r) => s + r.forecast_cents, 0);
+  const subRemaining = subBudget - subIncurred;
+  const subVariance = subBudget - subForecast;
+  const subPct = subBudget > 0 ? (subIncurred / subBudget) * 100 : 0;
+
+  // Section banding — 2026 and 2027 groups get their scope-year tint so
+  // the annual story is legible at a glance. "general / uncoded" keeps
+  // the neutral surface-2.
+  const headerBg = group.key.startsWith('2026')
+    ? 'bg-[var(--scope-2026-bg)]'
+    : group.key.startsWith('2027')
+      ? 'bg-[var(--scope-2027-bg)]'
+      : 'bg-[var(--surface-2)]/60';
+  const headerColor = group.key.startsWith('2026')
+    ? 'text-[var(--scope-2026-text)]'
+    : group.key.startsWith('2027')
+      ? 'text-[var(--scope-2027-text)]'
+      : 'text-[var(--text-muted)]';
+
   return (
     <>
-      <tr className="bg-[var(--surface-2)]/60">
+      <tr className={headerBg}>
         <td
           colSpan={8}
-          className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+          className={`px-4 py-2 text-[11px] font-semibold uppercase tracking-widest ${headerColor}`}
         >
           {group.label}
         </td>
@@ -259,6 +290,28 @@ function EwpGroup({ group }: { group: Group }) {
           </tr>
         );
       })}
+      {/* Per-section subtotal -- excludes rows flagged funded-by-other-job
+          or merged-into (SureLine already has them attributed elsewhere). */}
+      <tr className="bg-[var(--surface-2)]/40 border-y border-[var(--border)]">
+        <td className="px-4 py-2 text-[10px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
+          Subtotal
+        </td>
+        <td className="px-4 py-2 text-xs text-[var(--text-muted)] italic">
+          {group.rows.length} package{group.rows.length === 1 ? '' : 's'}
+        </td>
+        <td className="text-right px-4 py-2 tabular font-semibold">{cents(subBudget)}</td>
+        <td className="text-right px-4 py-2 tabular font-semibold">{cents(subIncurred)}</td>
+        <td className={`text-right px-4 py-2 tabular font-semibold ${remainingTone(subRemaining)}`}>
+          {signedCents(subRemaining)}
+        </td>
+        <td className="text-right px-4 py-2 tabular text-[var(--text-muted)]">
+          {subPct.toFixed(1)}%
+        </td>
+        <td className="text-right px-4 py-2 tabular font-semibold">{cents(subForecast)}</td>
+        <td className={`text-right px-4 py-2 tabular font-semibold ${varianceTone(subVariance)}`}>
+          {signedCents(subVariance)}
+        </td>
+      </tr>
     </>
   );
 }

@@ -25,6 +25,13 @@ export default async function VendorsPage({
   const selected = slug ? findVendor(vendors, slug) : null;
 
   if (selected) {
+    // Scope breakdown (2026/2027 panels) is built from the full vendors
+    // list for consistency with the overview page's numbers. Cheap --
+    // reads Sureline's EWP table only when a Sureline vendor is in the
+    // input, which is always true in this app.
+    const scopes = await getVendorScopeBreakdowns(vendors);
+    const scope = scopes.get(selected.slug);
+
     // Program-sync vendors (Sureline) swap the ticket chip grid for a
     // per-EWP budget table mirrored from the upstream portal, plus the
     // sync heartbeat so the header can show when it was last updated.
@@ -36,11 +43,12 @@ export default async function VendorsPage({
       return (
         <VendorDetail
           vendor={selected}
+          scope={scope}
           programSync={{ ewps, heartbeat }}
         />
       );
     }
-    return <VendorDetail vendor={selected} />;
+    return <VendorDetail vendor={selected} scope={scope} />;
   }
 
   // Overview grid: compute the per-vendor 2026/2027 scope breakdown

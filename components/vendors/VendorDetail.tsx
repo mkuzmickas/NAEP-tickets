@@ -8,10 +8,11 @@ import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader, StatTile, Card } from '@/components/ui/Primitives';
 import { AddPoDialog } from '@/components/vendors/AddPoDialog';
 import { PrintVendorReport } from '@/components/vendors/PrintVendorReport';
-import { formatMoney, formatPct } from '@/lib/money';
+import { formatMoney, formatMoneyShort, formatMoneyShortSigned, formatPct } from '@/lib/money';
 import type { PoWithTickets, TicketBrief, VendorSummary } from '@/lib/vendors';
 import type { SurelineEwpBreakdown } from '@/lib/surelineEwp';
 import type { SurelineSyncHeartbeat } from '@/lib/surelineSync';
+import type { ScopePanel, VendorScopeBreakdown } from '@/lib/vendorScope';
 import { EWP_LABEL } from '@/lib/ewp/ticket-ewp';
 import { isCostReportVendor, isProgramSyncVendor } from '@/lib/vendorFlags';
 import { SurelineEwpTable } from '@/components/vendors/SurelineEwpTable';
@@ -28,9 +29,15 @@ function formatReconciled(iso: string): string {
 
 export function VendorDetail({
   vendor,
+  scope,
   programSync,
 }: {
   vendor: VendorSummary;
+  /** Per-vendor 2026/2027 scope breakdown (phase 5). Omitted on the
+   *  one call path that does not have it (e.g. legacy print render),
+   *  in which case the annual panels fall back to vendor-level totals
+   *  attributed to 2026 and "No 2027 scope identified" for 2027. */
+  scope?: VendorScopeBreakdown;
   /** When present, swaps the ticket chip grid for a per-EWP budget table
    *  mirrored from the upstream portal (Sureline today). Also hides the
    *  "N tickets · N approved" chrome, same as cost-report vendors. */
@@ -49,14 +56,6 @@ export function VendorDetail({
   // suppression plus an EWP breakdown table in place of the PO cards.
   const programSyncVendor = isProgramSyncVendor(vendor.slug);
   const hideTicketChrome = costReport || programSyncVendor;
-  const pctUsed =
-    vendor.total_committed > 0
-      ? (vendor.total_lem / vendor.total_committed) * 100
-      : 0;
-  const pctApproved =
-    vendor.ticket_count > 0
-      ? Math.round((vendor.approved_count / vendor.ticket_count) * 100)
-      : 0;
 
   return (
     <>
@@ -120,82 +119,12 @@ export function VendorDetail({
 
         {addPoOpen && <AddPoDialog onClose={() => setAddPoOpen(false)} />}
 
-        {/* Baseline / Revised Budget row — only renders for vendors whose
-            POs are managed on a baseline + revised model (Sureline today).
-            Both totals are driven from the vendor's own portal and
-            refreshed weekly via SQL. Hidden for every other vendor so
-            the existing KPI row stays unchanged for them. */}
-        {vendor.total_revised_budget != null && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <StatTile
-              label="Baseline Budget"
-              value={formatMoney(vendor.total_baseline_budget ?? 0)}
-              sub="From Rev.0 EWP estimates"
-            />
-            <StatTile
-              label="Revised Budget"
-              value={formatMoney(vendor.total_revised_budget)}
-              sub={`Baseline + ${formatMoney(vendor.total_revised_budget - (vendor.total_baseline_budget ?? 0))} approved COs & trends`}
-              emphasis
-            />
-            <StatTile
-              label="Incurred to Date"
-              value={formatMoney(vendor.total_lem)}
-              sub={
-                vendor.total_revised_budget > 0
-                  ? `${((vendor.total_lem / vendor.total_revised_budget) * 100).toFixed(1)}% of revised`
-                  : '—'
-              }
-              tone="under"
-            />
-          </div>
-        )}
-
-        <div className={`grid grid-cols-2 md:grid-cols-3 ${hideTicketChrome ? 'lg:grid-cols-4' : 'lg:grid-cols-5'} gap-4`}>
-          <StatTile
-            label="Total Committed"
-            value={formatMoney(vendor.total_committed)}
-            sub={`${vendor.po_count} PO${vendor.po_count === 1 ? '' : 's'} on file`}
-          />
-          <StatTile
-            label="LEM-to-Date"
-            value={formatMoney(vendor.total_lem)}
-            sub={`${pctUsed.toFixed(1)}% of commitment`}
-            emphasis
-          />
-          <StatTile
-            label="Forecast at Completion"
-            value={formatMoney(vendor.total_forecast)}
-            sub={
-              vendor.forecasted_po_count === 0
-                ? `0 of ${vendor.po_count} POs forecasted`
-                : `${vendor.forecasted_po_count} of ${vendor.po_count} POs · ${vendor.total_forecast - vendor.total_committed >= 0 ? '+' : ''}${formatMoney(vendor.total_forecast - vendor.total_committed)} vs committed`
-            }
-            tone={
-              vendor.total_forecast - vendor.total_committed > 0.5
-                ? 'over'
-                : vendor.total_forecast - vendor.total_committed < -0.5
-                  ? 'under'
-                  : 'neutral'
-            }
-          />
-          {!hideTicketChrome && (
-            <StatTile
-              label="Approved by Enbridge"
-              value={String(vendor.approved_count)}
-              sub={`${pctApproved}% of ${vendor.ticket_count} tickets`}
-              tone="under"
-            />
-          )}
-          {!programSyncVendor && (
-            <StatTile
-              label="Value at Risk"
-              value={formatMoney(vendor.total_pending_value)}
-              sub={`${vendor.pending_count} pending sign-off`}
-              tone="over"
-            />
-          )}
-        </div>
+        <CommercialSummarySection
+          vendor={vendor}
+          scope={scope}
+          hideTicketChrome={hideTicketChrome}
+          programSyncVendor={programSyncVendor}
+        />
 
         {programSync ? (
           <SurelineEwpTable
@@ -217,6 +146,278 @@ export function VendorDetail({
     <PrintVendorReport vendor={vendor} />
     </>
   );
+}
+
+/* --------------------------------------------------------------------------
+   Phase 5 — Commercial summary section.
+
+   Shared between every vendor detail page. Three bands:
+     1. Life-of-project row:  PO Commitment · FAC · Forecast Commitment Gap
+     2. Annual panels:        2026 Closeout + 2027 Execution side-by-side
+     3. Attention line:       compact row of what still needs action
+
+   Same visual vocabulary as the vendor-list card so a click from the
+   overview lands on a page in the same language. Values are abbreviated
+   on the panels but exact on the big headline tiles (where the user has
+   come here specifically to read the number).
+   -------------------------------------------------------------------------- */
+
+function CommercialSummarySection({
+  vendor,
+  scope,
+  hideTicketChrome,
+  programSyncVendor,
+}: {
+  vendor: VendorSummary;
+  scope?: VendorScopeBreakdown;
+  hideTicketChrome: boolean;
+  programSyncVendor: boolean;
+}) {
+  const committed = vendor.total_committed;
+  const fac = vendor.total_forecast;
+  const gap = fac - committed;
+  const fullyForecasted =
+    vendor.forecasted_po_count >= vendor.po_count && vendor.po_count > 0;
+  const facCoverage =
+    vendor.po_count > 0
+      ? `${vendor.forecasted_po_count} of ${vendor.po_count} POs forecast`
+      : '—';
+
+  const atRisk = vendor.total_pending_value;
+  const hasUnapproved = !hideTicketChrome && atRisk > 0.5;
+  const forecastIncomplete = !fullyForecasted && vendor.po_count > 0;
+  const overCommitted = vendor.total_lem > committed + 0.5;
+  const anyAttention = hasUnapproved || forecastIncomplete || overCommitted || gap > 0.5;
+
+  return (
+    <div className="space-y-4">
+      {/* ---- Life-of-project row ---- */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <StatTile
+          label="PO Commitment"
+          value={formatMoney(committed)}
+          sub={`${vendor.po_count} PO${vendor.po_count === 1 ? '' : 's'} on file`}
+        />
+        <StatTile
+          label="Forecast at Completion"
+          value={formatMoney(fac)}
+          sub={facCoverage}
+        />
+        <StatTile
+          label="Forecast Commitment Gap"
+          value={formatMoneyShortSigned(gap)}
+          sub={gap > 0.5 ? 'FAC exceeds commitment' : gap < -0.5 ? 'FAC below commitment' : 'FAC = commitment'}
+          tone={gap > 0.5 ? 'over' : gap < -0.5 ? 'under' : 'neutral'}
+          emphasis
+        />
+      </div>
+
+      {/* ---- Annual panels: 2026 Closeout + 2027 Execution ---- */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <AnnualDetailPanel
+          year={2026}
+          label="2026 Construction Closeout"
+          panel={scope?.y2026 ?? emptyPanel()}
+          source={scope?.source ?? 'po-scope-year-default'}
+        />
+        <AnnualDetailPanel
+          year={2027}
+          label="2027 Forward Execution"
+          panel={scope?.y2027 ?? emptyPanel()}
+          source={scope?.source ?? 'po-scope-year-default'}
+          emphasis
+        />
+      </div>
+
+      {/* ---- Commercial attention line ---- */}
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+          Commercial attention
+        </span>
+        {!anyAttention && (
+          <span className="text-[var(--under)] font-medium">
+            ✓ No outstanding action
+          </span>
+        )}
+        {gap > 0.5 && (
+          <AttentionItem
+            tone="over"
+            label={`${formatMoneyShortSigned(gap)} forecast commitment gap`}
+            hint="FAC exceeds authorised PO value. Review PO amendment or change order."
+          />
+        )}
+        {overCommitted && (
+          <AttentionItem
+            tone="over"
+            label="LEM has exceeded PO commitment"
+            hint="Incurred-to-date is above the current authorised PO value."
+          />
+        )}
+        {hasUnapproved && (
+          <AttentionItem
+            tone="over"
+            label={`${formatMoneyShort(atRisk)} unapproved LEM`}
+            hint={`${vendor.pending_count} ticket${vendor.pending_count === 1 ? '' : 's'} pending client sign-off.`}
+          />
+        )}
+        {forecastIncomplete && (
+          <AttentionItem
+            tone="warn"
+            label={`${vendor.po_count - vendor.forecasted_po_count}/${vendor.po_count} POs missing forecast`}
+            hint="FAC falls back to committed for POs without % complete. Set % to improve coverage."
+          />
+        )}
+        {!hideTicketChrome && (
+          <span className="ml-auto text-[var(--text-muted)]">
+            {vendor.approved_count} of {vendor.ticket_count} tickets approved by Enbridge
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AttentionItem({
+  tone,
+  label,
+  hint,
+}: {
+  tone: 'over' | 'warn';
+  label: string;
+  hint?: string;
+}) {
+  const colour =
+    tone === 'over' ? 'text-[var(--over)]' : 'text-[var(--warn)]';
+  return (
+    <span className={`inline-flex items-center gap-1 ${colour} font-medium`} title={hint}>
+      <span aria-hidden="true">{tone === 'over' ? '●' : '●'}</span>
+      {label}
+    </span>
+  );
+}
+
+function AnnualDetailPanel({
+  year,
+  label,
+  panel,
+  source,
+  emphasis,
+}: {
+  year: 2026 | 2027;
+  label: string;
+  panel: ScopePanel;
+  source: VendorScopeBreakdown['source'];
+  emphasis?: boolean;
+}) {
+  const isForward = year === 2027;
+  const bg = isForward ? 'var(--scope-2027-bg)' : 'var(--scope-2026-bg)';
+  const border = isForward
+    ? 'var(--scope-2027-border)'
+    : 'var(--scope-2026-border)';
+  const labelColor = isForward
+    ? 'var(--scope-2027-text)'
+    : 'var(--scope-2026-text)';
+  const hasData = panel.revised != null || panel.incurred != null;
+
+  return (
+    <div
+      className={`rounded-lg border p-4 ${
+        emphasis && hasData ? 'ring-1 ring-[var(--scope-2027-border)]' : ''
+      }`}
+      style={{ background: bg, borderColor: border }}
+    >
+      <div
+        className="text-[11px] uppercase tracking-widest font-semibold mb-3"
+        style={{ color: labelColor }}
+      >
+        {label}
+      </div>
+      {hasData ? (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+          <DetailLine label="Revised budget" value={panel.revised} />
+          <DetailLine label="Incurred" value={panel.incurred} />
+          <DetailLine label="Forecast (FAC)" value={panel.forecast} bold />
+          <DetailLine
+            label="Remaining forecast"
+            value={panel.remaining}
+            tone={panel.remaining != null && panel.remaining < -0.5 ? 'over' : undefined}
+          />
+          <DetailLine
+            label={isForward ? 'Additional required' : 'Variance (revised − FAC)'}
+            value={
+              isForward && panel.forecast != null && panel.revised != null
+                ? Math.max(0, panel.forecast - (panel.revised ?? 0))
+                : panel.variance
+            }
+            signed={!isForward}
+            tone={
+              panel.variance != null && panel.variance < -0.5
+                ? 'over'
+                : panel.variance != null && panel.variance > 0.5
+                  ? 'under'
+                  : undefined
+            }
+          />
+        </dl>
+      ) : (
+        <p className="text-sm text-[var(--text-muted)] italic leading-snug py-2">
+          {isForward
+            ? source === 'sureline-ewps'
+              ? 'No 2027 EWPs recorded for this vendor yet.'
+              : 'No 2027 scope identified for this vendor yet. New or extended POs will appear here once issued.'
+            : source === 'sureline-ewps'
+              ? 'No 2026 EWPs recorded.'
+              : '—'}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DetailLine({
+  label,
+  value,
+  bold,
+  signed,
+  tone,
+}: {
+  label: string;
+  value: number | null;
+  bold?: boolean;
+  signed?: boolean;
+  tone?: 'over' | 'under';
+}) {
+  const toneClass =
+    tone === 'over'
+      ? 'text-[var(--over)]'
+      : tone === 'under'
+        ? 'text-[var(--under)]'
+        : 'text-[var(--text)]';
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <dt className="text-[var(--text-muted)] text-xs">{label}</dt>
+      <dd
+        className={`tabular ${bold ? 'font-semibold text-sm' : 'text-sm'} ${toneClass}`}
+        title={value != null ? formatMoney(value) : undefined}
+      >
+        {value == null
+          ? '—'
+          : signed
+            ? formatMoneyShortSigned(value)
+            : formatMoneyShort(value)}
+      </dd>
+    </div>
+  );
+}
+
+function emptyPanel(): ScopePanel {
+  return {
+    revised: null,
+    incurred: null,
+    forecast: null,
+    remaining: null,
+    variance: null,
+  };
 }
 
 function VendorPoCard({ po }: { po: PoWithTickets }) {
