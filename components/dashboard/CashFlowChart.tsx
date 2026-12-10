@@ -15,7 +15,11 @@ const Y_MAX = 35_000_000;
 const Y_STEP = 5_000_000;
 
 const W = 1400;
-const H = 480;
+// Chart height tuned for the wide (1600px) container introduced in phase
+// 3. The SVG scales uniformly to container width, so the previous 480
+// stretched to ~549px tall on wide desktops, which dwarfed the KPI tiles.
+// 360 keeps the aspect ratio useful without eating the fold.
+const H = 360;
 const PAD = { top: 30, right: 40, bottom: 66, left: 90 };
 const CW = W - PAD.left - PAD.right;
 const CH = H - PAD.top - PAD.bottom;

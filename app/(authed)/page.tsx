@@ -6,7 +6,6 @@ import {
 } from '@/lib/dashboard';
 import { KpiCards } from '@/components/dashboard/KpiCards';
 import { CashFlowChart } from '@/components/dashboard/CashFlowChart';
-import { DropZone } from '@/components/dashboard/DropZone';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/Primitives';
 
@@ -34,8 +33,6 @@ export default async function DashboardPage() {
           points={cashFlow}
           totalCommitted={totals.totalCommitted}
         />
-
-        <DropZone />
       </div>
     </PageContainer>
   );
