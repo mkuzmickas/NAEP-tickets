@@ -33,7 +33,6 @@ export default async function DashboardPage() {
         <CashFlowChart
           points={cashFlow}
           totalCommitted={totals.totalCommitted}
-          forecastAtCompletion={forecast.totalFac}
         />
 
         <DropZone />
