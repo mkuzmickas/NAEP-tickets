@@ -1,5 +1,8 @@
 import { unstable_noStore as noStore } from 'next/cache';
 import { getAllVendors, findVendor } from '@/lib/vendors';
+import { getSurelineEwpBreakdown } from '@/lib/surelineEwp';
+import { getSurelineSyncHeartbeat } from '@/lib/surelineSync';
+import { isProgramSyncVendor } from '@/lib/vendorFlags';
 import { VendorGrid } from '@/components/vendors/VendorGrid';
 import { VendorDetail } from '@/components/vendors/VendorDetail';
 
@@ -21,6 +24,21 @@ export default async function VendorsPage({
   const selected = slug ? findVendor(vendors, slug) : null;
 
   if (selected) {
+    // Program-sync vendors (Sureline) swap the ticket chip grid for a
+    // per-EWP budget table mirrored from the upstream portal, plus the
+    // sync heartbeat so the header can show when it was last updated.
+    if (isProgramSyncVendor(selected.slug)) {
+      const [ewps, heartbeat] = await Promise.all([
+        getSurelineEwpBreakdown().catch(() => []),
+        getSurelineSyncHeartbeat().catch(() => null),
+      ]);
+      return (
+        <VendorDetail
+          vendor={selected}
+          programSync={{ ewps, heartbeat }}
+        />
+      );
+    }
     return <VendorDetail vendor={selected} />;
   }
   return <VendorGrid vendors={vendors} />;

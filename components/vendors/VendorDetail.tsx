@@ -10,8 +10,11 @@ import { AddPoDialog } from '@/components/vendors/AddPoDialog';
 import { PrintVendorReport } from '@/components/vendors/PrintVendorReport';
 import { formatMoney, formatPct } from '@/lib/money';
 import type { PoWithTickets, TicketBrief, VendorSummary } from '@/lib/vendors';
+import type { SurelineEwpBreakdown } from '@/lib/surelineEwp';
+import type { SurelineSyncHeartbeat } from '@/lib/surelineSync';
 import { EWP_LABEL } from '@/lib/ewp/ticket-ewp';
-import { isCostReportVendor } from '@/lib/vendorFlags';
+import { isCostReportVendor, isProgramSyncVendor } from '@/lib/vendorFlags';
+import { SurelineEwpTable } from '@/components/vendors/SurelineEwpTable';
 
 function formatReconciled(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
@@ -23,13 +26,29 @@ function formatReconciled(iso: string): string {
   });
 }
 
-export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
+export function VendorDetail({
+  vendor,
+  programSync,
+}: {
+  vendor: VendorSummary;
+  /** When present, swaps the ticket chip grid for a per-EWP budget table
+   *  mirrored from the upstream portal (Sureline today). Also hides the
+   *  "N tickets · N approved" chrome, same as cost-report vendors. */
+  programSync?: {
+    ewps: SurelineEwpBreakdown[];
+    heartbeat: SurelineSyncHeartbeat | null;
+  };
+}) {
   const [addPoOpen, setAddPoOpen] = useState(false);
   // Cost-report vendors (Medallion today) have no field tickets — their
   // "N tickets · N approved" readouts are either 0 or legacy noise. Hide
   // the ticket chip in the subtitle and drop the Approved-by-Enbridge
   // tile for them so the dashboard only shows what the cost report drives.
   const costReport = isCostReportVendor(vendor.slug);
+  // Program-sync vendors (Sureline today) get the same ticket-chrome
+  // suppression plus an EWP breakdown table in place of the PO cards.
+  const programSyncVendor = isProgramSyncVendor(vendor.slug);
+  const hideTicketChrome = costReport || programSyncVendor;
   const pctUsed =
     vendor.total_committed > 0
       ? (vendor.total_lem / vendor.total_committed) * 100
@@ -58,7 +77,7 @@ export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
               <>
                 {vendor.vendor_legal_name} ·{' '}
                 <span className="tabular">{vendor.po_count} PO{vendor.po_count === 1 ? '' : 's'}</span>
-                {!costReport && (
+                {!hideTicketChrome && (
                   <>
                     {' · '}
                     <span className="tabular">{vendor.ticket_count} ticket{vendor.ticket_count === 1 ? '' : 's'}</span>
@@ -132,7 +151,7 @@ export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
           </div>
         )}
 
-        <div className={`grid grid-cols-2 md:grid-cols-3 ${costReport ? 'lg:grid-cols-4' : 'lg:grid-cols-5'} gap-4`}>
+        <div className={`grid grid-cols-2 md:grid-cols-3 ${hideTicketChrome ? 'lg:grid-cols-4' : 'lg:grid-cols-5'} gap-4`}>
           <StatTile
             label="Total Committed"
             value={formatMoney(vendor.total_committed)}
@@ -160,7 +179,7 @@ export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
                   : 'neutral'
             }
           />
-          {!costReport && (
+          {!hideTicketChrome && (
             <StatTile
               label="Approved by Enbridge"
               value={String(vendor.approved_count)}
@@ -168,19 +187,30 @@ export function VendorDetail({ vendor }: { vendor: VendorSummary }) {
               tone="under"
             />
           )}
-          <StatTile
-            label="Value at Risk"
-            value={formatMoney(vendor.total_pending_value)}
-            sub={`${vendor.pending_count} pending sign-off`}
-            tone="over"
-          />
+          {!programSyncVendor && (
+            <StatTile
+              label="Value at Risk"
+              value={formatMoney(vendor.total_pending_value)}
+              sub={`${vendor.pending_count} pending sign-off`}
+              tone="over"
+            />
+          )}
         </div>
 
-        <div className="space-y-4">
-          {vendor.pos.map((po) => (
-            <VendorPoCard key={po.id} po={po} />
-          ))}
-        </div>
+        {programSync ? (
+          <SurelineEwpTable
+            vendor={vendor}
+            rows={programSync.ewps}
+            revision={programSync.heartbeat?.revision ?? null}
+            syncedAt={programSync.heartbeat?.last_run_at ?? null}
+          />
+        ) : (
+          <div className="space-y-4">
+            {vendor.pos.map((po) => (
+              <VendorPoCard key={po.id} po={po} />
+            ))}
+          </div>
+        )}
       </div>
     </PageContainer>
     </div>

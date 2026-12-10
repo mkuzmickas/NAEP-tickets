@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   fetchSurelineProgram,
+  mapEwpsToBreakdownRows,
   mapPayloadToNaep,
   SURELINE_PO_NUMBER,
 } from '@/lib/sync/sureline';
@@ -94,6 +95,49 @@ async function handle(req: Request): Promise<NextResponse> {
       );
     }
 
+    // Rewrite the per-EWP mirror atomically: delete every row, then
+    // insert the full array SureLine sent. Packages they removed /
+    // merged / dropped (no budget or cost) disappear here too. Done in
+    // two statements rather than a single upsert because we need the
+    // deletes -- an upsert would only ever grow the table.
+    const ewpRows = mapEwpsToBreakdownRows(payload.ewps);
+    // PostgREST rejects an unqualified .delete() as a safety measure.
+    // .gte('ewp_no', 0) matches every row (EWP numbers are always
+    // non-negative; the 2027 half of EWP 35 is stored as 935).
+    const { error: delErr } = await supabase
+      .from('sureline_ewp_breakdown')
+      .delete()
+      .gte('ewp_no', 0);
+    if (delErr) {
+      await writeHeartbeat({
+        outcome: 'ewp_delete_failed',
+        error_message: delErr.message,
+        revision: mapped.revision,
+        generated_at: mapped.generatedAt,
+      }).catch(() => {});
+      return NextResponse.json(
+        { ok: false, error: `EWP wipe failed: ${delErr.message}` },
+        { status: 500 },
+      );
+    }
+    if (ewpRows.length > 0) {
+      const { error: insErr } = await supabase
+        .from('sureline_ewp_breakdown')
+        .insert(ewpRows);
+      if (insErr) {
+        await writeHeartbeat({
+          outcome: 'ewp_insert_failed',
+          error_message: insErr.message,
+          revision: mapped.revision,
+          generated_at: mapped.generatedAt,
+        }).catch(() => {});
+        return NextResponse.json(
+          { ok: false, error: `EWP insert failed: ${insErr.message}` },
+          { status: 500 },
+        );
+      }
+    }
+
     await writeHeartbeat({
       outcome: 'ok',
       http_status: 200,
@@ -114,6 +158,7 @@ async function handle(req: Request): Promise<NextResponse> {
         revised_budget: mapped.revisedBudget,
         ap_invoiced_amount: mapped.incurred,
         percent_complete: mapped.percentComplete,
+        ewp_rows: ewpRows.length,
       },
     });
   } catch (e) {

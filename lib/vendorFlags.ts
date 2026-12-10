@@ -21,3 +21,22 @@ export const COST_REPORT_VENDOR_SLUGS = new Set<string>([
 export function isCostReportVendor(slug: string): boolean {
   return COST_REPORT_VENDOR_SLUGS.has(slug);
 }
+
+// =============================================================================
+// Program-sync vendors: their cost position is pulled from a connected
+// upstream portal rather than from uploaded tickets. Tickets on these
+// vendors become stale the moment the sync runs. The vendor-detail page
+// hides the ticket chip grid and renders an EWP budget breakdown (synced
+// from the upstream portal) in its place.
+//
+// Today this is just Sureline, which mirrors from sureline-portal.vercel.app
+// via /api/sync/sureline. Add a slug when another vendor's portal is wired.
+// =============================================================================
+
+export const PROGRAM_SYNC_VENDOR_SLUGS = new Set<string>([
+  'sureline',
+]);
+
+export function isProgramSyncVendor(slug: string): boolean {
+  return PROGRAM_SYNC_VENDOR_SLUGS.has(slug);
+}

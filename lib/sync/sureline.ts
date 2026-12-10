@@ -19,8 +19,9 @@ export const SURELINE_ENDPOINT =
 /** The NAEP PO row the sync writes to. */
 export const SURELINE_PO_NUMBER = 'PUR-6540-2001285';
 
-/** Shape of the SureLine endpoint's successful response (totals only -- we
- *  do not touch the per-EWP array here). Dates are ISO-8601 strings. */
+/** Shape of the SureLine endpoint's successful response. Dates are
+ *  ISO-8601 strings. Per spec the money fields end in `Cents` and are
+ *  integers -- divide by 100 once, at display. */
 export type SurelineProgramPayload = {
   ok: true;
   job: string;
@@ -38,6 +39,28 @@ export type SurelineProgramPayload = {
     forecastCents: number;
     varianceAtCompleteCents: number;
   };
+  ewps: SurelineEwpRow[];
+};
+
+/** One package in the SureLine endpoint's `ewps[]` array. */
+export type SurelineEwpRow = {
+  /** Integer EWP number. 935 is the 2027 half of EWP 35 (see label). */
+  ewpNo: number;
+  /** Display string -- use this on screen. 935 reads as "35a". */
+  label: string;
+  title: string;
+  scopeYear: number | null;
+  approved: boolean;
+  budgetCents: number;
+  incurredCents: number;
+  percentComplete: number | null;
+  forecastCents: number;
+  /** Set when another SureLine job funds this package. Carries no
+   *  budget or cost here; listed so the scope stays visible. */
+  fundedByJob: string | null;
+  /** Set when the package was merged into another; budget + cost have
+   *  moved to the survivor already, counting both double-counts. */
+  mergedIntoEwpNo: number | null;
 };
 
 /** What the route writes into the service_pos row. Dollars, not cents --
@@ -92,7 +115,46 @@ export async function fetchSurelineProgram(
       `SureLine endpoint returned poNumber "${json.poNumber}", expected "${SURELINE_PO_NUMBER}"`,
     );
   }
+  if (!Array.isArray(json.ewps)) {
+    throw new Error('SureLine endpoint returned a payload without ewps[]');
+  }
   return json;
+}
+
+/** The row shape Postgres accepts when we rewrite sureline_ewp_breakdown. */
+export type EwpBreakdownRow = {
+  ewp_no: number;
+  label: string;
+  title: string;
+  scope_year: number | null;
+  approved: boolean;
+  budget_cents: number;
+  incurred_cents: number;
+  percent_complete: number | null;
+  forecast_cents: number;
+  funded_by_job: string | null;
+  merged_into_ewp_no: number | null;
+};
+
+/** Map the endpoint's `ewps[]` into Postgres rows for
+ *  sureline_ewp_breakdown. No filtering here -- SureLine already omits
+ *  rows with neither budget nor cost. We mirror what they send. */
+export function mapEwpsToBreakdownRows(
+  ewps: SurelineEwpRow[],
+): EwpBreakdownRow[] {
+  return ewps.map((e) => ({
+    ewp_no: e.ewpNo,
+    label: e.label,
+    title: e.title,
+    scope_year: e.scopeYear,
+    approved: e.approved,
+    budget_cents: e.budgetCents,
+    incurred_cents: e.incurredCents,
+    percent_complete: e.percentComplete,
+    forecast_cents: e.forecastCents,
+    funded_by_job: e.fundedByJob,
+    merged_into_ewp_no: e.mergedIntoEwpNo,
+  }));
 }
 
 /**
