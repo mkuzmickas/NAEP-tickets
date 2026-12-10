@@ -2,59 +2,41 @@ import { createClient } from '@/lib/supabase/server';
 import { paginateQuery } from '@/lib/supabase/paginate';
 import type { ActivePoSummary } from '@/types/database';
 import { forecastContribution, getForecastPos } from '@/lib/forecast';
+import { getAllPosCommercial, isActivePo } from '@/lib/commercial';
 
-type RawRow = {
-  id: string;
-  po_number: string;
-  vendor_display_name: string;
-  scope: string | null;
-  task_wbs: string | null;
-  project_cost_code: string | null;
-  committed: string | number;
-  lem_to_date: string | number;
-  remaining: string | number;
-  pct_used: string | number;
-  ticket_count: number | string;
-  vendor_system_incurred: string | number | null;
-  vendor_gap: string | number | null;
-  vendor_job_ref: string | null;
-};
-
-function n(v: string | number): number {
-  return typeof v === 'number' ? v : Number(v);
-}
-
-function nn(v: string | number | null): number | null {
-  if (v === null || v === undefined || v === '') return null;
-  const x = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(x) ? x : null;
-}
-
+/**
+ * Active-PO roll-up for the Dashboard. Previously read v_active_po_summary,
+ * which only knew about tickets and so under-reported LEM by the full value
+ * of every cost-report upload and every program sync -- the Dec 10 2026
+ * discrepancy vs the Vendors page was ~$9.27M.
+ *
+ * Now composed from lib/commercial.getAllPosCommercial() -- same LEM
+ * formula max(tickets, ap_invoiced) that the Vendors page uses. One
+ * source of truth. The v_active_po_summary view still exists for other
+ * (currently unknown) consumers and can be dropped in a cleanup
+ * migration once we are confident nothing else reads it.
+ */
 export async function getActivePoSummary(): Promise<ActivePoSummary[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('v_active_po_summary')
-    .select('*')
-    .order('pct_used', { ascending: false });
-
-  if (error) throw error;
-
-  return (data as RawRow[]).map((r) => ({
-    id: r.id,
-    po_number: r.po_number,
-    vendor_display_name: r.vendor_display_name,
-    scope: r.scope,
-    task_wbs: r.task_wbs,
-    project_cost_code: r.project_cost_code,
-    committed: n(r.committed),
-    lem_to_date: n(r.lem_to_date),
-    remaining: n(r.remaining),
-    pct_used: n(r.pct_used),
-    ticket_count: Number(r.ticket_count),
-    vendor_system_incurred: nn(r.vendor_system_incurred),
-    vendor_gap: nn(r.vendor_gap),
-    vendor_job_ref: r.vendor_job_ref,
-  }));
+  const rows = await getAllPosCommercial();
+  return rows
+    .filter(isActivePo)
+    .sort((a, b) => b.pct_used - a.pct_used)
+    .map((p) => ({
+      id: p.id,
+      po_number: p.po_number,
+      vendor_display_name: p.vendor_display_name,
+      scope: p.scope,
+      task_wbs: p.task_wbs,
+      project_cost_code: p.project_cost_code,
+      committed: p.committed,
+      lem_to_date: p.lem,
+      remaining: p.remaining,
+      pct_used: p.pct_used,
+      ticket_count: p.ticket_count,
+      vendor_system_incurred: p.vendor_system_incurred,
+      vendor_gap: p.vendor_gap,
+      vendor_job_ref: p.vendor_job_ref,
+    }));
 }
 
 export type CashFlowPoint = { date: string; value: number };

@@ -59,6 +59,10 @@ export type PoWithTickets = {
    *  vendor's authoritative ticket log (null when never reconciled).
    *  Set by the wipe-and-reload script that loads a golden base log. */
   reconciled_at: string | null;
+  /** Construction scope year this PO belongs to. Every PO in the system
+   *  as of 2026-12-10 is 2026; 2027 lands as new POs are issued. Null
+   *  means "not allocated" -- a legitimate display state, not a bug. */
+  scope_year: number | null;
   tickets: TicketBrief[];
 };
 
@@ -116,6 +120,7 @@ type RawPo = {
   vendor_system_incurred: string | number | null;
   percent_complete: string | number | null;
   reconciled_at: string | null;
+  scope_year: number | null;
 };
 
 type RawTicket = {
@@ -146,7 +151,7 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
     supabase
       .from('service_pos')
       .select(
-        'id, po_number, vendor_display_name, vendor_legal_name, scope, project_cost_code, vendor_job_ref, committed_amount, ap_invoiced_amount, baseline_budget, revised_budget, vendor_system_incurred, percent_complete, reconciled_at'
+        'id, po_number, vendor_display_name, vendor_legal_name, scope, project_cost_code, vendor_job_ref, committed_amount, ap_invoiced_amount, baseline_budget, revised_budget, vendor_system_incurred, percent_complete, reconciled_at, scope_year'
       ),
     paginateQuery<RawTicket>((from, to) =>
       supabase
@@ -264,6 +269,7 @@ export async function getAllVendors(): Promise<VendorSummary[]> {
       ewp_tracked: EWP_TRACKED_POS.has(p.po_number),
       is_ewp_broken_down: EWP_BROKEN_DOWN_POS.has(p.po_number),
       reconciled_at: p.reconciled_at,
+      scope_year: p.scope_year,
       tickets,
     };
 
