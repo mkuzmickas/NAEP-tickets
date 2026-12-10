@@ -8,6 +8,10 @@ export type ForecastPo = {
   po_number: string;
   vendor_display_name: string;
   scope: string | null;
+  /** Construction scope year this PO belongs to. Backfilled to 2026 for
+   *  every existing PO on 2026-12-10; 2027 as new POs are issued. Null
+   *  means "not allocated" -- display accordingly. */
+  scope_year: number | null;
   committed: number;
   lem: number;
   percent_complete: number | null;

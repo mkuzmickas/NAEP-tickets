@@ -14,8 +14,10 @@ export default async function ForecastPage() {
           title="Forecast at Completion"
           subtitle={
             <>
-              Enter a <span className="font-medium text-[var(--text)]">% complete</span> for each PO. Forecast at Completion is{' '}
-              <span className="font-mono text-[var(--text)]">LEM ÷ (% complete)</span>. The sum rolls up to the dashboard and vendor cards; POs without a forecast contribute their committed amount.
+              Per-PO forecast. Enter a <span className="font-medium text-[var(--text)]">% complete</span>; Forecast at Completion is{' '}
+              <span className="font-mono text-[var(--text)]">incurred ÷ (% complete)</span>. Filter by{' '}
+              <span className="font-medium text-[var(--text)]">2026 Closeout</span> or{' '}
+              <span className="font-medium text-[var(--text)]">2027 Execution</span> to isolate the annual commercial position. The sum rolls up to the dashboard and vendor cards; POs without a forecast contribute their committed amount.
             </>
           }
         />

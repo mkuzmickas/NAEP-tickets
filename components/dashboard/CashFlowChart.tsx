@@ -153,25 +153,30 @@ export function CashFlowChart({
       <div className="flex items-start justify-between gap-4 mb-4 flex-wrap">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-wide uppercase text-[var(--text)]">
-            Cash Flow
+            Project Expenditure Trajectory
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Cumulative LEM burn against a $35M ceiling · Jan 2026 → Apr 2028
+            Cumulative incurred cost against the authorised PO commitment · Jan 2026 → Apr 2028
           </p>
         </div>
         <div className="flex items-center gap-5 text-xs">
-          <LegendSwatch color="var(--under)" label="Cumulative LEM" />
+          <LegendSwatch color="var(--under)" label="Incurred to date" />
           {totalCommitted > 0 && (
             <LegendSwatch
               color="var(--brand-orange)"
-              label={`Committed ${formatMoney(totalCommitted)}`}
+              label={`PO commitment ${formatMoney(totalCommitted)}`}
               dashed
             />
           )}
+          <LegendSwatch
+            color="var(--brand-navy)"
+            label="Forecast phasing not available"
+            dashed
+          />
           {latest && (
             <div className="text-right">
               <div className="text-[10px] uppercase tracking-widest text-[var(--text-muted)] font-semibold">
-                LEM to Date
+                Incurred to Date
               </div>
               <div className="text-base font-semibold tabular text-[var(--text)]">
                 {formatMoney(latest.value)}
@@ -189,6 +194,45 @@ export function CashFlowChart({
           onMouseMove={onSvgMouseMove}
           onMouseLeave={() => setHover(null)}
         >
+          {/* Scope-year banding -- subtle vertical bands behind the chart
+              body so the 2026 Closeout / 2027 Execution / 2028 arc is
+              legible without hard dividers. Drawn first so every chart
+              element renders on top. */}
+          {(() => {
+            const boundaries: { year: number; start: Date; end: Date; fill: string }[] = [
+              { year: 2026, start: new Date(2026, 0, 1), end: new Date(2026, 11, 31), fill: 'var(--scope-2026-bg)' },
+              { year: 2027, start: new Date(2027, 0, 1), end: new Date(2027, 11, 31), fill: 'var(--scope-2027-bg)' },
+              { year: 2028, start: new Date(2028, 0, 1), end: END,                   fill: 'var(--surface-2)' },
+            ];
+            return boundaries.map((b) => {
+              const x1 = xScale(b.start);
+              const x2 = xScale(b.end);
+              return (
+                <g key={`band-${b.year}`}>
+                  <rect
+                    x={x1}
+                    y={PAD.top}
+                    width={Math.max(0, x2 - x1)}
+                    height={CH}
+                    fill={b.fill}
+                    opacity={0.35}
+                  />
+                  <text
+                    x={(x1 + x2) / 2}
+                    y={PAD.top + 14}
+                    textAnchor="middle"
+                    fontSize={10}
+                    fontWeight={600}
+                    fill="var(--text-muted)"
+                    opacity={0.75}
+                  >
+                    {b.year}
+                  </text>
+                </g>
+              );
+            });
+          })()}
+
           {/* Y gridlines + labels */}
           {Array.from({ length: Y_MAX / Y_STEP + 1 }).map((_, i) => {
             const v = i * Y_STEP;

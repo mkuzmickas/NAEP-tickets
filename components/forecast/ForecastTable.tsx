@@ -79,10 +79,13 @@ function derive(p: ForecastPo) {
 // Top-level table
 // -----------------------------------------------------------------------------
 
+type ScopeFilter = 'all' | '2026' | '2027';
+
 export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
   const [rows, setRows] = useState<ForecastPo[]>(initialRows);
   const [search, setSearch] = useState('');
   const [vendorFilter, setVendorFilter] = useState<string>('all');
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [showForecastedOnly, setShowForecastedOnly] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('committed');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -110,6 +113,10 @@ export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
     if (vendorFilter !== 'all') {
       out = out.filter((r) => r.vendor_display_name === vendorFilter);
     }
+    if (scopeFilter !== 'all') {
+      const y = scopeFilter === '2026' ? 2026 : 2027;
+      out = out.filter((r) => r.scope_year === y);
+    }
     if (showForecastedOnly) {
       out = out.filter(
         (r) => r.percent_complete != null && r.percent_complete > 0
@@ -126,7 +133,7 @@ export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
       else cmp = String(av).localeCompare(String(bv));
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [rows, search, vendorFilter, showForecastedOnly, sortKey, sortDir]);
+  }, [rows, search, vendorFilter, scopeFilter, showForecastedOnly, sortKey, sortDir]);
 
   // Vendors always alphabetical, POs inside each vendor follow the sort
   // column. Feels natural to scan and matches how construction thinks
@@ -160,7 +167,7 @@ export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
   }, [filtered]);
 
   const filtersActive =
-    !!search || vendorFilter !== 'all' || showForecastedOnly;
+    !!search || vendorFilter !== 'all' || scopeFilter !== 'all' || showForecastedOnly;
 
   // Auto-expand every vendor group when a filter is active, so search hits
   // are visible without the user having to click chevrons. Manual expand
@@ -178,6 +185,7 @@ export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
   function clearFilters() {
     setSearch('');
     setVendorFilter('all');
+    setScopeFilter('all');
     setShowForecastedOnly(false);
   }
 
@@ -344,6 +352,30 @@ export function ForecastTable({ rows: initialRows }: { rows: ForecastPo[] }) {
             </option>
           ))}
         </select>
+        <div className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface)] p-0.5">
+          {(['all', '2026', '2027'] as const).map((s) => {
+            const active = scopeFilter === s;
+            const label = s === 'all' ? 'All Scope' : s === '2026' ? '2026 Closeout' : '2027 Execution';
+            const tone =
+              s === '2026'
+                ? 'bg-[var(--scope-2026-bg)] text-[var(--scope-2026-text)]'
+                : s === '2027'
+                  ? 'bg-[var(--scope-2027-bg)] text-[var(--scope-2027-text)]'
+                  : 'bg-[var(--brand-navy)]/[0.08] text-[var(--brand-navy)]';
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setScopeFilter(s)}
+                className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  active ? tone : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
         <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
           <input
             type="checkbox"
@@ -708,8 +740,28 @@ function ForecastRow({
       className={`border-b border-[var(--border)]/60 hover:bg-[var(--surface-2)]/60 transition-colors ${bg}`}
     >
       <td className="pl-12 pr-4 py-3 align-top border-l-2" style={{ borderLeftColor: accent.fg + '40' }}>
-        <div className="font-mono text-sm font-medium text-[var(--text)]">
-          {row.po_number}
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-sm font-medium text-[var(--text)]">
+            {row.po_number}
+          </span>
+          {row.scope_year != null && (
+            <span
+              className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+              style={{
+                background:
+                  row.scope_year === 2027
+                    ? 'var(--scope-2027-bg)'
+                    : 'var(--scope-2026-bg)',
+                color:
+                  row.scope_year === 2027
+                    ? 'var(--scope-2027-text)'
+                    : 'var(--scope-2026-text)',
+              }}
+              title={`Construction scope year: ${row.scope_year}`}
+            >
+              {row.scope_year}
+            </span>
+          )}
         </div>
         <EditableScope
           scope={row.scope}

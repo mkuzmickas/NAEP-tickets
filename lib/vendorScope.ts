@@ -145,3 +145,77 @@ export async function getVendorScopeBreakdowns(
   map.set('sureline', { source: 'sureline-ewps', y2026, y2027 });
   return map;
 }
+
+/* ------------------------------------------------------------------ *
+ *  Program-level roll-up for the Dashboard.
+ *  ------------------------------------------------------------------ */
+
+export type ProgramScopeTotals = {
+  /** Sum across every vendor's 2026 panel (Sureline reads from EWPs;
+   *  others from their vendor-level totals attributed to 2026). */
+  y2026: ScopePanel;
+  /** Sum across every vendor's 2027 panel. Today: just Sureline. */
+  y2027: ScopePanel;
+  /** How many vendors contribute to each panel. Useful for the Annual
+   *  Execution Summary's "N vendors" sub-labels. */
+  y2026Count: number;
+  y2027Count: number;
+};
+
+/** Sum per-vendor scope panels into program-level 2026 and 2027 totals.
+ *  Null-safe: a vendor that doesn't report the field for that year just
+ *  contributes 0 to that sum. Panel ends null when no vendor contributed
+ *  any figure (so the UI can display "No X recorded" vs "$0"). */
+export function aggregateProgramScope(
+  breakdowns: Map<string, VendorScopeBreakdown>,
+): ProgramScopeTotals {
+  const add = (
+    acc: { revised: number; incurred: number; forecast: number; present: boolean },
+    v: number | null,
+    field: 'revised' | 'incurred' | 'forecast',
+  ) => {
+    if (v == null) return;
+    acc[field] += v;
+    acc.present = true;
+  };
+  const acc2026 = { revised: 0, incurred: 0, forecast: 0, present: false };
+  const acc2027 = { revised: 0, incurred: 0, forecast: 0, present: false };
+  let y2026Count = 0;
+  let y2027Count = 0;
+  for (const b of breakdowns.values()) {
+    const panelHas2026 =
+      b.y2026.revised != null || b.y2026.incurred != null || b.y2026.forecast != null;
+    const panelHas2027 =
+      b.y2027.revised != null || b.y2027.incurred != null || b.y2027.forecast != null;
+    if (panelHas2026) y2026Count += 1;
+    if (panelHas2027) y2027Count += 1;
+    add(acc2026, b.y2026.revised, 'revised');
+    add(acc2026, b.y2026.incurred, 'incurred');
+    add(acc2026, b.y2026.forecast, 'forecast');
+    add(acc2027, b.y2027.revised, 'revised');
+    add(acc2027, b.y2027.incurred, 'incurred');
+    add(acc2027, b.y2027.forecast, 'forecast');
+  }
+  const build = (a: typeof acc2026): ScopePanel =>
+    a.present
+      ? {
+          revised: a.revised,
+          incurred: a.incurred,
+          forecast: a.forecast,
+          remaining: a.forecast - a.incurred,
+          variance: a.revised - a.forecast,
+        }
+      : {
+          revised: null,
+          incurred: null,
+          forecast: null,
+          remaining: null,
+          variance: null,
+        };
+  return {
+    y2026: build(acc2026),
+    y2027: build(acc2027),
+    y2026Count,
+    y2027Count,
+  };
+}

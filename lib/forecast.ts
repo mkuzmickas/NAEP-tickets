@@ -20,6 +20,7 @@ type RawPo = {
   committed_amount: string | number;
   ap_invoiced_amount: string | number;
   percent_complete: string | number | null;
+  scope_year: number | null;
 };
 
 export async function getForecastPos(): Promise<ForecastPo[]> {
@@ -29,7 +30,7 @@ export async function getForecastPos(): Promise<ForecastPo[]> {
     supabase
       .from('service_pos')
       .select(
-        'id, po_number, vendor_display_name, scope, committed_amount, ap_invoiced_amount, percent_complete'
+        'id, po_number, vendor_display_name, scope, committed_amount, ap_invoiced_amount, percent_complete, scope_year'
       ),
     paginateQuery<{ po_id: string; face_value: string | number }>((from, to) =>
       supabase
@@ -69,6 +70,7 @@ export async function getForecastPos(): Promise<ForecastPo[]> {
       po_number: r.po_number,
       vendor_display_name: r.vendor_display_name,
       scope: r.scope,
+      scope_year: r.scope_year,
       committed,
       lem,
       percent_complete: pct,
