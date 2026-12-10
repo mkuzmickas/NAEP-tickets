@@ -8,7 +8,7 @@ export const revalidate = 0;
 export default async function ForecastPage() {
   const rows = await getForecastPos();
   return (
-    <PageContainer>
+    <PageContainer wide>
       <div className="space-y-6">
         <PageHeader
           title="Forecast at Completion"

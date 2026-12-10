@@ -21,7 +21,7 @@ export default async function DashboardPage() {
   const totals = computeTotals(rows);
 
   return (
-    <PageContainer>
+    <PageContainer wide>
       <div className="space-y-6">
         <PageHeader
           title="Dashboard"

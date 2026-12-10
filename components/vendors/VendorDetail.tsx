@@ -61,7 +61,7 @@ export function VendorDetail({
   return (
     <>
     <div className="no-print h-full">
-    <PageContainer>
+    <PageContainer wide>
       <div className="space-y-6">
         <div>
           <Link

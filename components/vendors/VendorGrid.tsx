@@ -83,7 +83,7 @@ export function VendorGrid({ vendors }: { vendors: VendorSummary[] }) {
   return (
     <>
     <div className="no-print h-full">
-    <PageContainer>
+    <PageContainer wide>
       <div className="space-y-6">
         <PageHeader
           title="Vendors"

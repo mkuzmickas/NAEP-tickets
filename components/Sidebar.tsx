@@ -68,12 +68,12 @@ export function Sidebar({ role = 'internal' }: { role?: UserRole }) {
   const homeHref = isVendor ? '/pvf' : '/';
 
   return (
-    <aside className="w-60 shrink-0 bg-[var(--surface)] border-r border-[var(--border)] flex flex-col overflow-hidden print:hidden">
+    <aside className="w-[220px] shrink-0 bg-[var(--surface)] border-r border-[var(--border)] flex flex-col overflow-hidden print:hidden">
       <div className="h-1 bg-enbridge-yellow shrink-0" />
 
       <Link
         href={homeHref}
-        className="block px-5 py-4 border-b border-[var(--border)] hover:bg-[var(--surface-2)]"
+        className="block px-5 py-4 border-b border-[var(--border)] hover:bg-[var(--surface-2)] transition-colors"
       >
         <div className="text-[13px] font-semibold tracking-tight leading-tight text-[var(--text)]">
           {isVendor ? 'Apex · Aitken Creek' : 'NAEP · Field Cost'}
@@ -83,10 +83,10 @@ export function Sidebar({ role = 'internal' }: { role?: UserRole }) {
         </div>
       </Link>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 overflow-y-auto px-3 py-5">
         {nav.map((group) => (
-          <div key={group.label} className="mb-5 last:mb-0">
-            <div className="px-2 pb-1.5 text-[0.65rem] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+          <div key={group.label} className="mb-6 last:mb-0">
+            <div className="px-2 pb-2 text-[0.65rem] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
               {group.label}
             </div>
             {group.items.map((item) => {
@@ -97,12 +97,18 @@ export function Sidebar({ role = 'internal' }: { role?: UserRole }) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors ${
+                  className={`relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
                     active
-                      ? 'bg-enbridge-black text-white font-semibold'
+                      ? 'bg-[var(--brand-navy)]/[0.08] text-[var(--brand-navy)] font-semibold'
                       : 'text-[var(--text)] hover:bg-[var(--surface-2)]'
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r bg-[var(--brand-orange)]"
+                    />
+                  )}
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="flex-1">{item.label}</span>
                 </Link>

@@ -10,23 +10,49 @@
  *   colour change here re-themes tiles, chips, badges, and cards in one step.
  */
 :root {
-  --surface: #ffffff;
-  --surface-2: #f3f4f6;   /* cool gray page bg, matches sureline reference */
-  --page-bg:   #f3f4f6;
-  --border:    #e5e7eb;
-  --text:       #131417;   /* near-black for real contrast */
-  --text-muted: #5b616b;
+  /* ------------------------------------------------------------ *
+   *  Surface + text (phase 3 — 2027 Project Controls refresh)
+   *  Slightly cooler surface-2 and page-bg pair for enterprise feel;
+   *  text and muted darkened and warmed for sharper financial read.
+   * ------------------------------------------------------------ */
+  --surface:    #ffffff;
+  --surface-2:  #f1f4f7;
+  --page-bg:    #f5f7fa;
+  --border:     #dfe4ea;
+  --text:       #18212b;
+  --text-muted: #647180;
 
-  --brand-orange: #d04e00; /* enbridge primary accent */
+  /* ------------------------------------------------------------ *
+   *  Enbridge brand
+   * ------------------------------------------------------------ */
+  --brand-orange: #d04e00;   /* primary action + emphasis borders */
   --brand-yellow: #ffb81c;
-  --brand-navy: #1f4e79;
+  --brand-navy:   #1f4e79;   /* structural hierarchy + forward-looking */
 
-  --over:     #d8442f;
-  --over-bg:  #fdecea;
-  --under:    #1f8a4c;
-  --under-bg: #e8f5ed;
-  --warn:     #b8770a;
-  --warn-bg:  #fdf3e0;
+  /* ------------------------------------------------------------ *
+   *  Scope-year tints (phase 3 — consumed by panels added in
+   *  phases 4-6). 2026 reads as closeout / retrospective (neutral
+   *  grey). 2027 reads as forward execution (subtle navy tint).
+   * ------------------------------------------------------------ */
+  --scope-2026-bg:     #f3f4f6;
+  --scope-2026-text:   #59636f;
+  --scope-2026-border: #d9dfe5;
+
+  --scope-2027-bg:     #edf3f9;
+  --scope-2027-text:   #1f4e79;
+  --scope-2027-border: #d2e0ee;
+
+  /* ------------------------------------------------------------ *
+   *  Commercial status pairs — reserved for meaningful status
+   *  only. Never used for navigation or brand. Values tuned for
+   *  enterprise contrast against the new surface.
+   * ------------------------------------------------------------ */
+  --over:     #c83e32;
+  --over-bg:  #fceeed;
+  --under:    #21834d;
+  --under-bg: #eaf5ee;
+  --warn:     #a66d08;
+  --warn-bg:  #fff5e2;
   --amber:    #f5b119;   /* sureline brand amber — tracked-by-ewp badge + ewp bucket left border */
   --info:     #2563a8;
   --info-bg:  #e9f1fb;
