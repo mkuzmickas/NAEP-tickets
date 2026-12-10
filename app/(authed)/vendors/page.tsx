@@ -2,6 +2,7 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { getAllVendors, findVendor } from '@/lib/vendors';
 import { getSurelineEwpBreakdown } from '@/lib/surelineEwp';
 import { getSurelineSyncHeartbeat } from '@/lib/surelineSync';
+import { getVendorScopeBreakdowns } from '@/lib/vendorScope';
 import { isProgramSyncVendor } from '@/lib/vendorFlags';
 import { VendorGrid } from '@/components/vendors/VendorGrid';
 import { VendorDetail } from '@/components/vendors/VendorDetail';
@@ -16,7 +17,7 @@ export const revalidate = 0;
 export default async function VendorsPage({
   searchParams,
 }: {
-  searchParams: { v?: string };
+  searchParams: { v?: string; scope?: string };
 }) {
   noStore();
   const vendors = await getAllVendors();
@@ -41,5 +42,11 @@ export default async function VendorsPage({
     }
     return <VendorDetail vendor={selected} />;
   }
-  return <VendorGrid vendors={vendors} />;
+
+  // Overview grid: compute the per-vendor 2026/2027 scope breakdown
+  // once server-side. Sureline reads from its EWP mirror; every other
+  // vendor gets the "all current POs are 2026" default. VendorGrid
+  // consumes the resulting Map.
+  const scopes = await getVendorScopeBreakdowns(vendors);
+  return <VendorGrid vendors={vendors} scopes={scopes} />;
 }
