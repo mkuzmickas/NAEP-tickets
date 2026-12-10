@@ -69,17 +69,18 @@ export function VendorCard({
 
   // Life-of-project commercial position (Section B)
   const committed = vendor.total_committed;
-  const fac = vendor.total_forecast;
-  const gap = fac - committed;
-  const forecastedPct =
-    vendor.po_count > 0 ? vendor.forecasted_po_count / vendor.po_count : 0;
+  const anyForecastSet = vendor.forecasted_po_count > 0;
   const fullyForecasted =
     vendor.forecasted_po_count >= vendor.po_count && vendor.po_count > 0;
 
-  // Section D — attention footer
+  // Section D — attention footer. "Forecast incomplete" only surfaces
+  // when at least one PO on this vendor has had a % complete set --
+  // otherwise the "incomplete" message would show on every vendor
+  // forever, which Mike doesn't want.
   const atRisk = vendor.total_pending_value;
   const hasUnapproved = !hideTicketChrome && atRisk > 0.5;
-  const forecastIncomplete = !fullyForecasted && vendor.po_count > 0;
+  const forecastIncomplete =
+    anyForecastSet && !fullyForecasted && vendor.po_count > 0;
 
   return (
     <Link
@@ -116,7 +117,7 @@ export function VendorCard({
       </div>
 
       {/* ---- Section B — Life-of-project commercial position ---- */}
-      <div className="grid grid-cols-3 gap-4 mb-5">
+      <div className="grid grid-cols-2 gap-4 mb-4">
         <SecondaryMetric
           label="PO Commitment"
           value={formatMoneyShort(committed)}
@@ -126,39 +127,42 @@ export function VendorCard({
           label="Incurred to Date"
           value={formatMoneyShort(vendor.total_lem)}
           title={formatMoney(vendor.total_lem)}
-          sub={
-            committed > 0
-              ? `${((vendor.total_lem / committed) * 100).toFixed(1)}% of committed`
-              : undefined
-          }
+          tone={vendor.total_lem > committed + 0.5 ? 'over' : undefined}
         />
-        <PrimaryGap gap={gap} />
       </div>
 
-      {/* Commitment coverage bar — committed ÷ FAC */}
-      {fac > 0 && (
+      {/* Burn bar — incurred ÷ committed. Operational read: how much of
+          the signed PO has actually been spent. Green under cap, red
+          when the PO has been breached. Forecast gap intentionally not
+          shown -- most vendors do not have a manual forecast and the
+          gap defaults to zero in a way that would mislead. */}
+      {committed > 0 && (
         <div className="mb-5">
           <div className="h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden">
             <div
               className={`h-full rounded-full ${
-                gap > 0.5
+                vendor.total_lem > committed + 0.5
                   ? 'bg-[var(--over)]'
-                  : 'bg-[var(--under)]'
+                  : vendor.total_lem / committed > 0.9
+                    ? 'bg-[var(--warn)]'
+                    : 'bg-[var(--under)]'
               }`}
               style={{
-                width: `${Math.min(100, Math.max(2, (committed / fac) * 100))}%`,
+                width: `${Math.min(100, Math.max(2, (vendor.total_lem / committed) * 100))}%`,
               }}
-              title={`${((committed / fac) * 100).toFixed(1)}% of FAC covered by current commitment`}
+              title={`${((vendor.total_lem / committed) * 100).toFixed(1)}% of PO commitment incurred`}
             />
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-[var(--text-muted)]">
-            <span>{((committed / fac) * 100).toFixed(1)}% committed vs FAC</span>
-            {forecastedPct < 1 && (
-              <span
-                className="text-[var(--warn)]"
-                title={`Only ${vendor.forecasted_po_count} of ${vendor.po_count} POs have a % complete set; FAC for the rest falls back to committed`}
-              >
-                partial forecast coverage
+            <span>
+              <span className="tabular font-medium text-[var(--text)]">
+                {((vendor.total_lem / committed) * 100).toFixed(1)}%
+              </span>{' '}
+              of commitment incurred
+            </span>
+            {vendor.total_lem > committed + 0.5 && (
+              <span className="tabular text-[var(--over)] font-medium">
+                {formatMoneyShort(vendor.total_lem - committed)} over
               </span>
             )}
           </div>
@@ -214,21 +218,25 @@ function SecondaryMetric({
   value,
   sub,
   subTone,
+  tone,
   title,
 }: {
   label: string;
   value: string;
   sub?: string;
   subTone?: 'warn';
+  tone?: 'over';
   title?: string;
 }) {
+  const valueColor =
+    tone === 'over' ? 'text-[var(--over)]' : 'text-[var(--text)]';
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
         {label}
       </div>
       <div
-        className="mt-1 text-lg font-semibold tabular text-[var(--text)] leading-tight"
+        className={`mt-1 text-lg font-semibold tabular leading-tight ${valueColor}`}
         title={title}
       >
         {value}
@@ -242,37 +250,6 @@ function SecondaryMetric({
           {sub}
         </div>
       )}
-    </div>
-  );
-}
-
-function PrimaryGap({ gap }: { gap: number }) {
-  const isOver = gap > 0.5;
-  const isUnder = gap < -0.5;
-  const tone = isOver
-    ? 'text-[var(--over)]'
-    : isUnder
-      ? 'text-[var(--under)]'
-      : 'text-[var(--text-muted)]';
-  const label = isOver
-    ? 'Forecast Gap'
-    : isUnder
-      ? 'Forecast Under'
-      : 'Forecast Gap';
-  return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
-        {label}
-      </div>
-      <div
-        className={`mt-1 text-lg font-semibold tabular leading-tight ${tone}`}
-        title={formatMoney(gap)}
-      >
-        {formatMoneyShortSigned(gap)}
-      </div>
-      <div className="mt-0.5 text-[10px] text-[var(--text-muted)]">
-        FAC − committed
-      </div>
     </div>
   );
 }
