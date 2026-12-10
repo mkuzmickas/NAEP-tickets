@@ -123,15 +123,14 @@ export function VendorCard({
           title={formatMoney(committed)}
         />
         <SecondaryMetric
-          label="FAC"
-          value={formatMoneyShort(fac)}
-          title={formatMoney(fac)}
+          label="Incurred to Date"
+          value={formatMoneyShort(vendor.total_lem)}
+          title={formatMoney(vendor.total_lem)}
           sub={
-            fullyForecasted
-              ? undefined
-              : `${vendor.forecasted_po_count}/${vendor.po_count} forecast`
+            committed > 0
+              ? `${((vendor.total_lem / committed) * 100).toFixed(1)}% of committed`
+              : undefined
           }
-          subTone={fullyForecasted ? undefined : 'warn'}
         />
         <PrimaryGap gap={gap} />
       </div>
