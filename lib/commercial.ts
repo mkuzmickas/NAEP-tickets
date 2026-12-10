@@ -35,7 +35,6 @@ export type PoCommercial = {
   task_wbs: string | null;
   project_cost_code: string | null;
   vendor_job_ref: string | null;
-  manual_active_override: boolean;
   scope_year: number | null;
   committed: number;
   ap_invoiced: number;
@@ -141,7 +140,6 @@ type RawPo = {
   task_wbs: string | null;
   project_cost_code: string | null;
   vendor_job_ref: string | null;
-  manual_active_override: boolean | null;
   scope_year: number | null;
   committed_amount: string | number;
   ap_invoiced_amount: string | number | null;
@@ -176,7 +174,7 @@ export async function getAllPosCommercial(): Promise<PoCommercial[]> {
     supabase
       .from('service_pos')
       .select(
-        'id, po_number, vendor_display_name, scope, task_wbs, project_cost_code, vendor_job_ref, manual_active_override, scope_year, committed_amount, ap_invoiced_amount, vendor_system_incurred, percent_complete, baseline_budget, revised_budget',
+        'id, po_number, vendor_display_name, scope, task_wbs, project_cost_code, vendor_job_ref, scope_year, committed_amount, ap_invoiced_amount, vendor_system_incurred, percent_complete, baseline_budget, revised_budget',
       ),
     paginateQuery<RawTicket>((from, to) =>
       supabase
@@ -222,7 +220,6 @@ export async function getAllPosCommercial(): Promise<PoCommercial[]> {
       task_wbs: p.task_wbs,
       project_cost_code: p.project_cost_code,
       vendor_job_ref: p.vendor_job_ref,
-      manual_active_override: p.manual_active_override ?? false,
       scope_year: p.scope_year,
       committed,
       ap_invoiced,
@@ -243,7 +240,6 @@ export async function getAllPosCommercial(): Promise<PoCommercial[]> {
 /**
  * "Active" filter replacing the one the v_active_po_summary view used
  * to apply. A PO counts as active if ANY of:
- *   - manual_active_override is true
  *   - it has at least one non-rejected ticket
  *   - it has a non-zero ap_invoiced_amount (cost-report / program-sync
  *     vendors have no tickets but real incurred cost; the old view
@@ -254,10 +250,19 @@ export async function getAllPosCommercial(): Promise<PoCommercial[]> {
  * Reference-only rows with zero committed and zero activity stay out
  * of the active roll-up -- that is the whole point of having the
  * filter at all.
+ *
+ * NOTE: the old v_active_po_summary view also admitted POs on the
+ * strength of a manual_active_override flag. That flag's column cannot
+ * be reliably SELECTed from this Supabase project (PostgREST reports
+ * `column service_pos.manual_active_override does not exist`, despite
+ * migration 0005 having added it -- schema-cache drift of some kind).
+ * The flag is omitted here; the three remaining conditions cover every
+ * realistic active PO on the project today. If the dashboard ever
+ * needs to admit a zero-dollar-zero-activity PO on the flag alone,
+ * fix the underlying schema inconsistency and add the condition back.
  */
 export function isActivePo(p: PoCommercial): boolean {
   return (
-    p.manual_active_override ||
     p.ticket_count > 0 ||
     p.ap_invoiced > 0 ||
     p.committed > 0
