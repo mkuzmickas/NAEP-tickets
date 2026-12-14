@@ -8,7 +8,6 @@ import {
   Building2,
   Upload,
   Ship,
-  CalendarRange,
   Truck,
   TrendingUp,
   AlertTriangle,
@@ -42,10 +41,7 @@ const INTERNAL_NAV: NavGroup[] = [
   },
   {
     label: 'Schedule',
-    items: [
-      { label: 'Ship Schedule', href: '/schedule', icon: Ship },
-      { label: 'EWP Schedule', href: '/ewp-schedule', icon: CalendarRange },
-    ],
+    items: [{ label: 'Ship Schedule', href: '/schedule', icon: Ship }],
   },
 ];
 
