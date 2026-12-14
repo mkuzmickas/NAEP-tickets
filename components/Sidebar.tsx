@@ -7,7 +7,6 @@ import {
   Table2,
   Building2,
   Upload,
-  Ship,
   Truck,
   TrendingUp,
   AlertTriangle,
@@ -38,10 +37,6 @@ const INTERNAL_NAV: NavGroup[] = [
   {
     label: 'Intake',
     items: [{ label: 'Upload & Reconcile', href: '/upload', icon: Upload }],
-  },
-  {
-    label: 'Schedule',
-    items: [{ label: 'Ship Schedule', href: '/schedule', icon: Ship }],
   },
 ];
 
