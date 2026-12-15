@@ -103,7 +103,9 @@ export function VendorCard({
             {vendor.vendor_legal_name}
           </p>
           <p className="text-[11px] text-[var(--text-muted)] truncate mt-1.5">
-            Updated {formatDateShort(vendor.vendor_reconciled_at ?? vendor.last_ticket_date)}
+            {vendor.vendor_reconciled_at
+              ? `Updated using ${formatDateShort(vendor.vendor_reconciled_at)} report`
+              : `Updated ${formatDateShort(vendor.last_ticket_date)}`}
           </p>
         </div>
         <span className="shrink-0 tabular text-[11px] font-medium text-[var(--text-muted)] bg-[var(--surface-2)] px-2 py-0.5 rounded">
