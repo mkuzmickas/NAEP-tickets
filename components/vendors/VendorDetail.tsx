@@ -8,7 +8,7 @@ import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader, StatTile, Card } from '@/components/ui/Primitives';
 import { AddPoDialog } from '@/components/vendors/AddPoDialog';
 import { PrintVendorReport } from '@/components/vendors/PrintVendorReport';
-import { formatMoney, formatMoneyShort } from '@/lib/money';
+import { formatMoney, formatMoneyShort, formatMoneyShortSigned } from '@/lib/money';
 import type { PoWithTickets, TicketBrief, VendorSummary } from '@/lib/vendors';
 import type { SurelineEwpBreakdown } from '@/lib/surelineEwp';
 import type { SurelineSyncHeartbeat } from '@/lib/surelineSync';
