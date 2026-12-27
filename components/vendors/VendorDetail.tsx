@@ -8,7 +8,7 @@ import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader, StatTile, Card } from '@/components/ui/Primitives';
 import { AddPoDialog } from '@/components/vendors/AddPoDialog';
 import { PrintVendorReport } from '@/components/vendors/PrintVendorReport';
-import { formatMoney, formatMoneyShort, formatMoneyShortSigned, formatPct } from '@/lib/money';
+import { formatMoney, formatMoneyShort } from '@/lib/money';
 import type { PoWithTickets, TicketBrief, VendorSummary } from '@/lib/vendors';
 import type { SurelineEwpBreakdown } from '@/lib/surelineEwp';
 import type { SurelineSyncHeartbeat } from '@/lib/surelineSync';
@@ -174,40 +174,31 @@ function CommercialSummarySection({
   programSyncVendor: boolean;
 }) {
   const committed = vendor.total_committed;
-  const fac = vendor.total_forecast;
-  const gap = fac - committed;
-  const fullyForecasted =
-    vendor.forecasted_po_count >= vendor.po_count && vendor.po_count > 0;
-  const facCoverage =
-    vendor.po_count > 0
-      ? `${vendor.forecasted_po_count} of ${vendor.po_count} POs forecast`
-      : '—';
+  const incurred = vendor.total_lem;
 
   const atRisk = vendor.total_pending_value;
   const hasUnapproved = !hideTicketChrome && atRisk > 0.5;
-  const forecastIncomplete = !fullyForecasted && vendor.po_count > 0;
-  const overCommitted = vendor.total_lem > committed + 0.5;
-  const anyAttention = hasUnapproved || forecastIncomplete || overCommitted || gap > 0.5;
+  const overCommitted = incurred > committed + 0.5;
+  const anyAttention = hasUnapproved || overCommitted;
 
   return (
     <div className="space-y-4">
-      {/* ---- Life-of-project row ---- */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* ---- Life-of-project row — PO value vs incurred to date ---- */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <StatTile
           label="PO Commitment"
           value={formatMoney(committed)}
           sub={`${vendor.po_count} PO${vendor.po_count === 1 ? '' : 's'} on file`}
         />
         <StatTile
-          label="Forecast at Completion"
-          value={formatMoney(fac)}
-          sub={facCoverage}
-        />
-        <StatTile
-          label="Forecast Commitment Gap"
-          value={formatMoneyShortSigned(gap)}
-          sub={gap > 0.5 ? 'FAC exceeds commitment' : gap < -0.5 ? 'FAC below commitment' : 'FAC = commitment'}
-          tone={gap > 0.5 ? 'over' : gap < -0.5 ? 'under' : 'neutral'}
+          label="Incurred to Date"
+          value={formatMoney(incurred)}
+          sub={
+            committed > 0
+              ? `${Math.round((incurred / committed) * 100)}% of commitment`
+              : undefined
+          }
+          tone={overCommitted ? 'over' : 'neutral'}
           emphasis
         />
       </div>
@@ -239,32 +230,18 @@ function CommercialSummarySection({
             ✓ No outstanding action
           </span>
         )}
-        {gap > 0.5 && (
-          <AttentionItem
-            tone="over"
-            label={`${formatMoneyShortSigned(gap)} forecast commitment gap`}
-            hint="FAC exceeds authorised PO value. Review PO amendment or change order."
-          />
-        )}
         {overCommitted && (
           <AttentionItem
             tone="over"
-            label="LEM has exceeded PO commitment"
+            label="Incurred has exceeded PO commitment"
             hint="Incurred-to-date is above the current authorised PO value."
           />
         )}
         {hasUnapproved && (
           <AttentionItem
             tone="over"
-            label={`${formatMoneyShort(atRisk)} unapproved LEM`}
+            label={`${formatMoneyShort(atRisk)} unapproved incurred`}
             hint={`${vendor.pending_count} ticket${vendor.pending_count === 1 ? '' : 's'} pending client sign-off.`}
-          />
-        )}
-        {forecastIncomplete && (
-          <AttentionItem
-            tone="warn"
-            label={`${vendor.po_count - vendor.forecasted_po_count}/${vendor.po_count} POs missing forecast`}
-            hint="FAC falls back to committed for POs without % complete. Set % to improve coverage."
           />
         )}
         {!hideTicketChrome && (
@@ -334,28 +311,16 @@ function AnnualDetailPanel({
       </div>
       {hasData ? (
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          <DetailLine label="Revised budget" value={panel.revised} />
-          <DetailLine label="Incurred" value={panel.incurred} />
-          <DetailLine label="Forecast (FAC)" value={panel.forecast} bold />
+          <DetailLine label="PO value" value={panel.revised} />
           <DetailLine
-            label="Remaining forecast"
-            value={panel.remaining}
-            tone={panel.remaining != null && panel.remaining < -0.5 ? 'over' : undefined}
-          />
-          <DetailLine
-            label={isForward ? 'Additional required' : 'Variance (revised − FAC)'}
-            value={
-              isForward && panel.forecast != null && panel.revised != null
-                ? Math.max(0, panel.forecast - (panel.revised ?? 0))
-                : panel.variance
-            }
-            signed={!isForward}
+            label="Incurred to date"
+            value={panel.incurred}
             tone={
-              panel.variance != null && panel.variance < -0.5
+              panel.revised != null &&
+              panel.incurred != null &&
+              panel.incurred > panel.revised + 0.5
                 ? 'over'
-                : panel.variance != null && panel.variance > 0.5
-                  ? 'under'
-                  : undefined
+                : undefined
             }
           />
         </dl>
@@ -506,14 +471,14 @@ function VendorPoCard({ po }: { po: PoWithTickets }) {
         </div>
       </div>
 
-      {/* Money strip */}
-      <div className="px-6 py-4 grid grid-cols-2 md:grid-cols-4 gap-6 border-b border-[var(--border)]">
-        <MoneyStat label="Committed" value={po.committed} />
-        <MoneyStat label="LEM-to-Date" value={po.lem} />
-        <ForecastStat
-          fac={po.forecast}
-          committed={po.committed}
-          pct={po.percent_complete}
+      {/* Money strip — PO value, incurred, remaining. Forecast dropped
+          intentionally: most POs here aren't being manually forecast. */}
+      <div className="px-6 py-4 grid grid-cols-3 gap-6 border-b border-[var(--border)]">
+        <MoneyStat label="PO Value" value={po.committed} />
+        <MoneyStat
+          label="Incurred to Date"
+          value={po.lem}
+          tone={po.lem > po.committed + 0.5 ? 'over' : undefined}
         />
         <MoneyStat
           label="Remaining"
@@ -690,64 +655,6 @@ function EwpBucket({ bucket }: { bucket: VendorEwpBucket }) {
         {bucket.tickets.map((t) => (
           <TicketChip key={t.id} ticket={t} />
         ))}
-      </div>
-    </div>
-  );
-}
-
-function ForecastStat({
-  fac,
-  committed,
-  pct,
-}: {
-  fac: number | null;
-  committed: number;
-  pct: number | null;
-}) {
-  if (fac == null) {
-    return (
-      <div>
-        <div className="text-[10px] uppercase tracking-widest text-[var(--text-muted)] font-semibold">
-          Forecast
-        </div>
-        <div className="tabular text-lg font-semibold mt-1 tracking-tight text-[var(--text-muted)]/60">
-          —
-        </div>
-        <div className="text-[10px] text-[var(--text-muted)] mt-0.5 italic">
-          Enter % complete on Forecast page
-        </div>
-      </div>
-    );
-  }
-  const delta = fac - committed;
-  const tone =
-    delta > 0.5
-      ? 'text-[var(--over)]'
-      : delta < -0.5
-        ? 'text-[var(--under)]'
-        : 'text-[var(--text)]';
-  const deltaTone =
-    delta > 0.5
-      ? 'text-[var(--over)]'
-      : delta < -0.5
-        ? 'text-[var(--under)]'
-        : 'text-[var(--text-muted)]';
-  return (
-    <div>
-      <div className="text-[10px] uppercase tracking-widest text-[var(--text-muted)] font-semibold">
-        Forecast
-      </div>
-      <div className={`tabular text-lg font-semibold mt-1 tracking-tight ${tone}`}>
-        {formatMoney(fac)}
-      </div>
-      <div className={`text-[10px] mt-0.5 tabular ${deltaTone}`}>
-        {pct != null && (
-          <span className="text-[var(--text-muted)]">
-            {pct}% ·{' '}
-          </span>
-        )}
-        {delta >= 0 ? '+' : ''}
-        {formatMoney(delta)}
       </div>
     </div>
   );
